@@ -236,10 +236,73 @@ async function request(path, options = {}) {
       return { awaitingPayment, inBaristaQueue, completedToday, totalSalesToday };
     }
 
-    if (path === "/orders/summary") {
-      const totalOrders = orders.length;
-      const totalSales = orders.reduce((sum, o) => sum + (o.totalAmount || 0), 0);
-      return { totalOrders, totalSales, date: new Date().toISOString().slice(0, 10) };
+    if (path.startsWith("/orders/summary")) {
+      const orders = getStore(STORAGE_KEYS.ORDERS, []);
+      const urlObj = new URL("http://localhost" + path);
+      const startDate = urlObj.searchParams.get("startDate");
+      const endDate = urlObj.searchParams.get("endDate");
+      const date = urlObj.searchParams.get("date");
+
+      let filteredOrders = orders;
+      if (startDate && endDate) {
+        filteredOrders = orders.filter((o) => {
+          const d = (o.createdAt || "").slice(0, 10);
+          return d >= startDate && d <= endDate;
+        });
+      } else if (date) {
+        filteredOrders = orders.filter((o) => (o.createdAt || "").slice(0, 10) === date);
+      }
+
+      const paidOrCompleted = filteredOrders.filter((o) => o.status === "PAID" || o.status === "READY" || o.status === "COMPLETED");
+      const grossSalesTotal = paidOrCompleted.reduce((sum, o) => sum + (o.totalAmount || 0), 0);
+      const totalPaidOrders = paidOrCompleted.length;
+
+      const cashOrders = paidOrCompleted;
+      const cashSalesTotal = cashOrders.reduce((sum, o) => sum + (o.totalAmount || 0), 0);
+      const cashOrdersCount = cashOrders.length;
+
+      const onlineOrders = [];
+      const onlineSalesTotal = 0;
+      const onlineOrdersCount = 0;
+
+      const completedOrders = filteredOrders.filter((o) => o.status === "COMPLETED").length;
+      const awaitingBaristaOrders = filteredOrders.filter((o) => o.status === "PAID" || o.status === "READY").length;
+      const pendingPaymentOrders = filteredOrders.filter((o) => o.status === "PENDING_PAYMENT").length;
+      const voidedOrExpiredOrders = filteredOrders.filter((o) => o.status === "VOIDED" || o.status === "EXPIRED").length;
+
+      const itemMap = {};
+      paidOrCompleted.forEach((o) => {
+        const items = o.items || o.orderItems || [];
+        items.forEach((item) => {
+          const name = item.name || item.productName || "Item";
+          const qty = Number(item.quantity || 1);
+          const rev = Number(item.price || 0) * qty;
+          if (!itemMap[name]) {
+            itemMap[name] = { productName: name, quantitySold: 0, revenue: 0 };
+          }
+          itemMap[name].quantitySold += qty;
+          itemMap[name].revenue += rev;
+        });
+      });
+
+      const topItems = Object.values(itemMap).sort((a, b) => b.revenue - a.revenue);
+
+      return {
+        grossSalesTotal,
+        totalPaidOrders,
+        cashSalesTotal,
+        cashOrdersCount,
+        onlineSalesTotal,
+        onlineOrdersCount,
+        completedOrders,
+        awaitingBaristaOrders,
+        pendingPaymentOrders,
+        voidedOrExpiredOrders,
+        topItems,
+        totalOrders: filteredOrders.length,
+        totalSales: grossSalesTotal,
+        date: date || new Date().toISOString().slice(0, 10),
+      };
     }
 
     if (path === "/orders/cleanup-unpaid" && method === "POST") {
