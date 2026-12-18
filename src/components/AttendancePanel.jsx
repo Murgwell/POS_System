@@ -78,6 +78,7 @@ export default function AttendancePanel({
   const [modalOpen, setModalOpen] = useState(false);
   const [pinError, setPinError] = useState(false);
   const [pinShake, setPinShake] = useState(0);
+  const [knownStaff, setKnownStaff] = useState([]);
 
   const showError = (message) => {
     setError(message);
@@ -110,13 +111,15 @@ export default function AttendancePanel({
     try {
       setLoadError("");
       const week = getWeekDates(today);
-      const [shiftData, attendanceData] = await Promise.all([
+      const [shiftData, attendanceData, staffUsers] = await Promise.all([
         posApi.getWeekShifts(week[0], week[4]),
         // Omit date so backend uses business-timezone "today" (avoids browser/server date mismatch).
         posApi.getAttendance(),
+        posApi.getStaffUsers().catch(() => []),
       ]);
       setShifts(shiftData || []);
       setRecords(attendanceData || []);
+      setKnownStaff((staffUsers || []).map((user) => String(user.name || "").trim()).filter(Boolean));
     } catch (err) {
       setLoadError(err.message);
     } finally {
@@ -163,16 +166,17 @@ export default function AttendancePanel({
     () =>
       Array.from(
         new Set([
+          ...knownStaff,
           ...scheduledStaff,
           ...records.map((record) => String(record.staffName || "").trim()),
         ])
       )
         .filter(Boolean)
         .sort((a, b) => a.localeCompare(b)),
-    [scheduledStaff, records]
+    [knownStaff, scheduledStaff, records]
   );
 
-  const isValidStaffName = scheduledStaff.some((name) =>
+  const isValidStaffName = staffOptions.some((name) =>
     sameName(name, staffName)
   );
 
