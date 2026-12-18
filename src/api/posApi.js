@@ -335,11 +335,42 @@ async function request(path, options = {}) {
 
   // --- SHIFTS & ATTENDANCE ---
   if (path.startsWith("/shifts")) {
-    return getStore(STORAGE_KEYS.SHIFTS, []);
+    const shifts = getStore(STORAGE_KEYS.SHIFTS, []);
+    const urlObj = new URL("http://localhost" + path);
+    const date = urlObj.searchParams.get("date");
+    const startDate = urlObj.searchParams.get("startDate");
+    const endDate = urlObj.searchParams.get("endDate");
+
+    if (path.includes("/active")) {
+      const staffSession = getStore(STORAGE_KEYS.SESSION, null);
+      return { staff1: staffSession?.name || "Cashier", staff2: "" };
+    }
+    if (path.includes("/all")) {
+      return shifts;
+    }
+    if (startDate && endDate) {
+      return shifts.filter((s) => s.shiftDate >= startDate && s.shiftDate <= endDate);
+    }
+    if (date) {
+      return shifts.filter((s) => s.shiftDate === date);
+    }
+    return shifts;
   }
+
+  if (path.startsWith("/duty-overrides")) {
+    return getStore("pos_local_duty_overrides", {});
+  }
+
   if (path.startsWith("/attendance")) {
     const records = getStore(STORAGE_KEYS.ATTENDANCE, []);
-    if (method === "GET") return records;
+    if (method === "GET") {
+      const urlObj = new URL("http://localhost" + path);
+      const date = urlObj.searchParams.get("date");
+      if (date) {
+        return records.filter((r) => r.timestamp && r.timestamp.slice(0, 10) === date);
+      }
+      return records;
+    }
     if (method === "POST") {
       const newRec = { id: Date.now(), ...body, timestamp: new Date().toISOString() };
       records.unshift(newRec);
@@ -390,8 +421,12 @@ export const posApi = {
   getSalesSummary: (date = "") => request(`/orders/summary${date ? `?date=${encodeURIComponent(date)}` : ""}`),
   getSalesSummaryRange: (startDate, endDate) => request(`/orders/summary?startDate=${startDate}&endDate=${endDate}`),
 
-  getShifts: () => request("/shifts"),
-  getAttendance: () => request("/attendance"),
+  getActiveShifts: () => request("/shifts/active"),
+  getAllShifts: () => request("/shifts/all"),
+  getShifts: (date = "") => request(`/shifts${date ? `?date=${encodeURIComponent(date)}` : ""}`),
+  getWeekShifts: (startDate, endDate) => request(`/shifts?startDate=${encodeURIComponent(startDate)}&endDate=${encodeURIComponent(endDate)}`),
+  getDutyOverrides: () => request("/duty-overrides"),
+  getAttendance: (date = "") => request(`/attendance${date ? `?date=${encodeURIComponent(date)}` : ""}`),
   clockIn: (payload) => request("/attendance/clock-in", { method: "POST", body: JSON.stringify(payload) }),
   clockOut: (payload) => request("/attendance/clock-out", { method: "POST", body: JSON.stringify(payload) }),
 
