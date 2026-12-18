@@ -7,6 +7,8 @@ export async function checkBackendHealth() {
   return true; // Always healthy in local offline mode
 }
 
+import { emitServerEvent } from "./serverEvents";
+
 // --- LocalStorage Seed & Helpers ---
 const STORAGE_KEYS = {
   CATEGORIES: "pos_local_categories",
@@ -389,6 +391,8 @@ async function request(path, options = {}) {
       };
       orders.unshift(newOrder);
       setStore(STORAGE_KEYS.ORDERS, orders);
+      emitServerEvent("/api/stream/staff", "orders-updated", { type: "created", orderId: newOrder.id });
+      emitServerEvent("/api/stream/customer", "orders-updated", newOrder);
       return newOrder;
     }
   }
@@ -418,6 +422,8 @@ async function request(path, options = {}) {
         orders[idx].status = "VOIDED";
       }
       setStore(STORAGE_KEYS.ORDERS, orders);
+      emitServerEvent("/api/stream/staff", "orders-updated", { type: "updated", orderId: id, action: action || "update" });
+      emitServerEvent("/api/stream/customer", "orders-updated", orders[idx]);
       return orders[idx];
     }
   }
