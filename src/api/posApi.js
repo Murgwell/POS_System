@@ -43,20 +43,20 @@ function setStore(key, data) {
 // Initialize default seed data if empty
 function seedLocalData() {
   getStore(STORAGE_KEYS.CATEGORIES, [
-    { id: 1, name: "Coffee", displayOrder: 1 },
-    { id: 2, name: "Non-Coffee", displayOrder: 2 },
-    { id: 3, name: "Pastries", displayOrder: 3 },
-    { id: 4, name: "Snacks", displayOrder: 4 },
+    { id: 1, name: "Coffee", categoryType: "DRINK", displayOrder: 1 },
+    { id: 2, name: "Non-Coffee", categoryType: "DRINK", displayOrder: 2 },
+    { id: 3, name: "Pastries", categoryType: "PASTRY", displayOrder: 3 },
+    { id: 4, name: "Snacks", categoryType: "FOOD", displayOrder: 4 },
   ]);
 
   getStore(STORAGE_KEYS.PRODUCTS, [
-    { id: 1, name: "Caramel Macchiato", price: 150, categoryId: 1, description: "Sweet espresso with creamy milk and caramel drizzle", inStock: true, image: "" },
-    { id: 2, name: "Spanish Latte", price: 140, categoryId: 1, description: "Rich espresso with condensed milk", inStock: true, image: "" },
-    { id: 3, name: "Matcha Latte", price: 160, categoryId: 2, description: "Ceremonial grade Japanese green tea with milk", inStock: true, image: "" },
-    { id: 4, name: "Dark Chocolate", price: 150, categoryId: 2, description: "Rich cocoa with steamed milk", inStock: true, image: "" },
-    { id: 5, name: "Butter Croissant", price: 95, categoryId: 3, description: "Flaky, buttery French pastry baked fresh daily", inStock: true, image: "" },
-    { id: 6, name: "Blueberry Cheesecake", price: 180, categoryId: 3, description: "Creamy cheesecake with sweet blueberry compote", inStock: true, image: "" },
-    { id: 7, name: "Club Sandwich", price: 210, categoryId: 4, description: "Triple-decker sandwich with chicken, bacon, and egg", inStock: true, image: "" },
+    { id: 1, name: "Caramel Macchiato", price: 150, categoryId: 1, category: { id: 1, name: "Coffee", categoryType: "DRINK" }, description: "Sweet espresso with creamy milk and caramel drizzle", inStock: true, image: "" },
+    { id: 2, name: "Spanish Latte", price: 140, categoryId: 1, category: { id: 1, name: "Coffee", categoryType: "DRINK" }, description: "Rich espresso with condensed milk", inStock: true, image: "" },
+    { id: 3, name: "Matcha Latte", price: 160, categoryId: 2, category: { id: 2, name: "Non-Coffee", categoryType: "DRINK" }, description: "Ceremonial grade Japanese green tea with milk", inStock: true, image: "" },
+    { id: 4, name: "Dark Chocolate", price: 150, categoryId: 2, category: { id: 2, name: "Non-Coffee", categoryType: "DRINK" }, description: "Rich cocoa with steamed milk", inStock: true, image: "" },
+    { id: 5, name: "Butter Croissant", price: 95, categoryId: 3, category: { id: 3, name: "Pastries", categoryType: "PASTRY" }, description: "Flaky, buttery French pastry baked fresh daily", inStock: true, image: "" },
+    { id: 6, name: "Blueberry Cheesecake", price: 180, categoryId: 3, category: { id: 3, name: "Pastries", categoryType: "PASTRY" }, description: "Creamy cheesecake with sweet blueberry compote", inStock: true, image: "" },
+    { id: 7, name: "Club Sandwich", price: 210, categoryId: 4, category: { id: 4, name: "Snacks", categoryType: "FOOD" }, description: "Triple-decker sandwich with chicken, bacon, and egg", inStock: true, image: "" },
   ]);
 
   getStore(STORAGE_KEYS.STAFF, [
@@ -143,12 +143,25 @@ async function request(path, options = {}) {
     return getStore(STORAGE_KEYS.PREFERENCES, { theme: "light", compactView: false });
   }
 
+  if (path === "/staff-users/change-pin" && method === "POST") {
+    const session = getStore(STORAGE_KEYS.SESSION, null);
+    if (!session) throw new Error("Unauthorized");
+    const staffList = getStore(STORAGE_KEYS.STAFF, []);
+    const user = staffList.find((s) => s.id === session.id);
+    if (!user || user.pin !== body?.oldPin) {
+      throw new Error("Incorrect current PIN.");
+    }
+    user.pin = body.newPin;
+    setStore(STORAGE_KEYS.STAFF, staffList);
+    return { success: true };
+  }
+
   // --- CATEGORIES ---
   if (path === "/categories") {
     const cats = getStore(STORAGE_KEYS.CATEGORIES, []);
     if (method === "GET") return cats;
     if (method === "POST") {
-      const newCat = { id: Date.now(), name: body.name, displayOrder: cats.length + 1 };
+      const newCat = { id: Date.now(), name: body.name, categoryType: body.categoryType || "DRINK", displayOrder: cats.length + 1 };
       cats.push(newCat);
       setStore(STORAGE_KEYS.CATEGORIES, cats);
       return newCat;
@@ -180,23 +193,34 @@ async function request(path, options = {}) {
   // --- PRODUCTS ---
   if (path.startsWith("/products")) {
     const products = getStore(STORAGE_KEYS.PRODUCTS, []);
+    const categories = getStore(STORAGE_KEYS.CATEGORIES, []);
+    const catMap = new Map(categories.map((c) => [Number(c.id), c]));
+
+    const enrichedProducts = products.map((p) => ({
+      ...p,
+      category: p.category || catMap.get(Number(p.categoryId)) || { id: p.categoryId || 1, name: "General", categoryType: "DRINK" },
+    }));
+
     if (method === "GET") {
       const urlObj = new URL("http://localhost" + path);
       const search = (urlObj.searchParams.get("search") || "").toLowerCase();
       const catId = urlObj.searchParams.get("categoryId");
 
-      return products.filter((p) => {
+      return enrichedProducts.filter((p) => {
         const matchSearch = !search || p.name.toLowerCase().includes(search) || (p.description && p.description.toLowerCase().includes(search));
-        const matchCat = !catId || String(p.categoryId) === String(catId);
+        const matchCat = !catId || String(p.categoryId) === String(catId) || String(p.category?.id) === String(catId);
         return matchSearch && matchCat;
       });
     }
     if (method === "POST") {
+      const catId = Number(body.categoryId || 1);
+      const cat = catMap.get(catId) || { id: catId, name: "General", categoryType: "DRINK" };
       const newProd = {
         id: Date.now(),
         name: body.name,
         price: Number(body.price || 0),
-        categoryId: Number(body.categoryId || 1),
+        categoryId: catId,
+        category: cat,
         description: body.description || "",
         inStock: body.inStock !== false,
         image: body.image || "",
@@ -405,8 +429,15 @@ async function request(path, options = {}) {
     const endDate = urlObj.searchParams.get("endDate");
 
     if (path.includes("/active")) {
-      const staffSession = getStore(STORAGE_KEYS.SESSION, null);
-      return { staff1: staffSession?.name || "Cashier", staff2: "" };
+      const attendance = getStore(STORAGE_KEYS.ATTENDANCE, []);
+      const todayIso = new Date().toISOString().slice(0, 10);
+      const todayActive = attendance.filter(
+        (r) => (r.attendanceDate === todayIso || (r.timestamp && r.timestamp.slice(0, 10) === todayIso)) && !r.timeOut
+      );
+      return {
+        staff1: todayActive[0]?.staffName || "",
+        staff2: todayActive[1]?.staffName || "",
+      };
     }
     if (path.includes("/all")) {
       return shifts;
@@ -422,6 +453,20 @@ async function request(path, options = {}) {
 
   if (path.startsWith("/duty-overrides")) {
     return getStore("pos_local_duty_overrides", {});
+  }
+
+  if (path.startsWith("/attendance/history")) {
+    const records = getStore(STORAGE_KEYS.ATTENDANCE, []);
+    const urlObj = new URL("http://localhost" + path);
+    const startDate = urlObj.searchParams.get("startDate");
+    const endDate = urlObj.searchParams.get("endDate");
+    if (startDate && endDate) {
+      return records.filter((r) => {
+        const d = r.attendanceDate || (r.timestamp && r.timestamp.slice(0, 10));
+        return d >= startDate && d <= endDate;
+      });
+    }
+    return records;
   }
 
   if (path.startsWith("/attendance")) {
@@ -440,6 +485,20 @@ async function request(path, options = {}) {
       setStore(STORAGE_KEYS.ATTENDANCE, records);
       return newRec;
     }
+  }
+
+  // --- MENU SCHEDULE ---
+  if (path.startsWith("/menu/schedule")) {
+    if (method === "PUT") {
+      setStore("pos_local_menu_schedule", body);
+      return body;
+    }
+    return getStore("pos_local_menu_schedule", {
+      openTime: "00:00",
+      closeTime: "23:59",
+      openDays: ["MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY", "SUNDAY"],
+      open: true,
+    });
   }
 
   // Default fallback for any other unhandled endpoint
@@ -490,8 +549,12 @@ export const posApi = {
   getWeekShifts: (startDate, endDate) => request(`/shifts?startDate=${encodeURIComponent(startDate)}&endDate=${encodeURIComponent(endDate)}`),
   getDutyOverrides: () => request("/duty-overrides"),
   getAttendance: (date = "") => request(`/attendance${date ? `?date=${encodeURIComponent(date)}` : ""}`),
+  getAttendanceHistory: (startDate, endDate) => request(`/attendance/history?startDate=${encodeURIComponent(startDate)}&endDate=${encodeURIComponent(endDate)}`),
   clockIn: (payload) => request("/attendance/clock-in", { method: "POST", body: JSON.stringify(payload) }),
   clockOut: (payload) => request("/attendance/clock-out", { method: "POST", body: JSON.stringify(payload) }),
+
+  getMenuSchedule: () => request("/menu/schedule"),
+  updateMenuSchedule: (payload) => request("/menu/schedule", { method: "PUT", body: JSON.stringify(payload) }),
 
   getStaffUsers: () => request("/staff-users"),
   createStaffUser: (payload) => request("/staff-users", { method: "POST", body: JSON.stringify(payload) }),
@@ -503,4 +566,5 @@ export const posApi = {
   getStaffPreferences: () => request("/staff-users/preferences"),
   updateStaffPreferences: (payload) => request("/staff-users/preferences", { method: "PUT", body: JSON.stringify(payload) }),
   staffLogout: () => request("/staff-users/staff-logout", { method: "POST" }),
+  changePin: (oldPin, newPin) => request("/staff-users/change-pin", { method: "POST", body: JSON.stringify({ oldPin, newPin }) }),
 };
