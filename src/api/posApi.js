@@ -439,16 +439,53 @@ async function request(path, options = {}) {
         staff2: todayActive[1]?.staffName || "",
       };
     }
-    if (path.includes("/all")) {
+
+    if (method === "GET") {
+      if (path.includes("/all")) {
+        return shifts;
+      }
+      if (startDate && endDate) {
+        return shifts.filter((s) => s.shiftDate >= startDate && s.shiftDate <= endDate);
+      }
+      if (date) {
+        return shifts.filter((s) => s.shiftDate === date);
+      }
       return shifts;
     }
-    if (startDate && endDate) {
-      return shifts.filter((s) => s.shiftDate >= startDate && s.shiftDate <= endDate);
+
+    if (method === "POST" && path === "/shifts") {
+      const newShift = {
+        id: Date.now(),
+        shiftDate: body?.shiftDate || "",
+        staffName: body?.staffName || "",
+        startTime: body?.startTime || "",
+        endTime: body?.endTime || "",
+        color: body?.color || null,
+      };
+      shifts.push(newShift);
+      setStore(STORAGE_KEYS.SHIFTS, shifts);
+      return newShift;
     }
-    if (date) {
-      return shifts.filter((s) => s.shiftDate === date);
+
+    if (path.match(/^\/shifts\/\d+$/)) {
+      const id = Number(path.split("/")[2]);
+      const idx = shifts.findIndex((s) => Number(s.id) === id);
+      if (method === "PUT") {
+        if (idx === -1) {
+          const err = new Error("Shift not found.");
+          err.status = 404;
+          throw err;
+        }
+        shifts[idx] = { ...shifts[idx], ...body, id };
+        setStore(STORAGE_KEYS.SHIFTS, shifts);
+        return shifts[idx];
+      }
+      if (method === "DELETE") {
+        const filtered = shifts.filter((s) => Number(s.id) !== id);
+        setStore(STORAGE_KEYS.SHIFTS, filtered);
+        return null;
+      }
     }
-    return shifts;
   }
 
   if (path.startsWith("/duty-overrides")) {
@@ -641,6 +678,9 @@ export const posApi = {
   getAllShifts: () => request("/shifts/all"),
   getShifts: (date = "") => request(`/shifts${date ? `?date=${encodeURIComponent(date)}` : ""}`),
   getWeekShifts: (startDate, endDate) => request(`/shifts?startDate=${encodeURIComponent(startDate)}&endDate=${encodeURIComponent(endDate)}`),
+  createShift: (payload) => request("/shifts", { method: "POST", body: JSON.stringify(payload) }),
+  updateShift: (id, payload) => request(`/shifts/${id}`, { method: "PUT", body: JSON.stringify(payload) }),
+  deleteShift: (id) => request(`/shifts/${id}`, { method: "DELETE" }),
   getDutyOverrides: () => request("/duty-overrides"),
   getAttendance: (date = "") => request(`/attendance${date ? `?date=${encodeURIComponent(date)}` : ""}`),
   getAttendanceHistory: (startDate, endDate) => request(`/attendance/history?startDate=${encodeURIComponent(startDate)}&endDate=${encodeURIComponent(endDate)}`),

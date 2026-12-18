@@ -474,13 +474,7 @@ export default function StaffSchedule({ canEdit = false }) {
   const staffOptions = useMemo(() => {
     const names = new Map();
     staffUsers
-      .filter((user) =>
-        String(user.role || "")
-          .toUpperCase()
-          .split(",")
-          .map((part) => part.trim())
-          .includes("STAFF")
-      )
+      .filter((user) => user?.active !== false)
       .forEach((user) => {
         const name = String(user.name || "").trim();
         if (name) names.set(name.toLowerCase(), name);
