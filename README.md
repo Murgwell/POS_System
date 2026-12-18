@@ -1,6 +1,9 @@
-# Wildcats Lounge POS — Frontend Web App
+# Wildcats Lounge POS - Frontend Web App
 
 A modern full-featured Point of Sale (POS) and customer QR ordering web application built with **React**, **Vite**, and **Tailwind CSS**.
+
+> **Ownership & Usage Notice**
+> This frontend belongs to Romar B. Alaman, Cedrick June Castro, and Jon Erlo T. Hermosa. It is provided for viewing/reference only and must not be reused, modified, updated, republished, redistributed, or used in any way or form without prior explicit written permission from Romar B. Alaman, Cedrick June Castro, and Jon Erlo T. Hermosa. See [LICENSE](./LICENSE).
 
 ## Features
 - **Cashier & Walk-in Dashboard**: Fast product grid, order cart, payment processing, and walk-in mode.
