@@ -513,13 +513,10 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (activeView === "menu" || !staffSession) return;
-    // If we already loaded once, don't trigger loadAll on view switching
-    // because all dashboards share the same global state and fetch on mount anyway.
     if (hasLoadedOnceRef.current) return;
     hasLoadedOnceRef.current = true;
     loadAll(false);
-  }, [loadAll, activeView, staffSession]);
+  }, [loadAll]);
 
   // Ensure fresh data is fetched right after staff login
   useEffect(() => {

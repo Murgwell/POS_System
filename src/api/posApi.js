@@ -469,6 +469,78 @@ async function request(path, options = {}) {
     return records;
   }
 
+  if (path === "/attendance/clock-in" && method === "POST") {
+    const staffList = getStore(STORAGE_KEYS.STAFF, []);
+    const staffName = (body?.staffName || "").trim();
+    const pin = body?.pin;
+
+    const found = staffList.find(
+      (s) => s.name.toLowerCase() === staffName.toLowerCase() && s.pin === pin
+    );
+    if (!found) {
+      const err = new Error("Invalid staff name or PIN.");
+      err.status = 401;
+      throw err;
+    }
+
+    const records = getStore(STORAGE_KEYS.ATTENDANCE, []);
+    const todayIso = new Date().toISOString().slice(0, 10);
+    const nowIso = new Date().toISOString();
+
+    const activeIdx = records.findIndex(
+      (r) => r.staffName.toLowerCase() === staffName.toLowerCase() && (r.attendanceDate === todayIso || (r.timestamp && r.timestamp.slice(0, 10) === todayIso)) && !r.timeOut
+    );
+
+    if (activeIdx !== -1) {
+      return records[activeIdx];
+    }
+
+    const newRec = {
+      id: Date.now(),
+      staffName: found.name,
+      attendanceDate: todayIso,
+      timeIn: nowIso,
+      timeOut: null,
+      timestamp: nowIso,
+    };
+    records.unshift(newRec);
+    setStore(STORAGE_KEYS.ATTENDANCE, records);
+    return newRec;
+  }
+
+  if (path === "/attendance/clock-out" && method === "POST") {
+    const staffList = getStore(STORAGE_KEYS.STAFF, []);
+    const staffName = (body?.staffName || "").trim();
+    const pin = body?.pin;
+
+    const found = staffList.find(
+      (s) => s.name.toLowerCase() === staffName.toLowerCase() && s.pin === pin
+    );
+    if (!found) {
+      const err = new Error("Invalid staff name or PIN.");
+      err.status = 401;
+      throw err;
+    }
+
+    const records = getStore(STORAGE_KEYS.ATTENDANCE, []);
+    const todayIso = new Date().toISOString().slice(0, 10);
+    const nowIso = new Date().toISOString();
+
+    const activeIdx = records.findIndex(
+      (r) => r.staffName.toLowerCase() === staffName.toLowerCase() && (r.attendanceDate === todayIso || (r.timestamp && r.timestamp.slice(0, 10) === todayIso)) && !r.timeOut
+    );
+
+    if (activeIdx === -1) {
+      const err = new Error(`${found.name} is not currently clocked in.`);
+      err.status = 400;
+      throw err;
+    }
+
+    records[activeIdx].timeOut = nowIso;
+    setStore(STORAGE_KEYS.ATTENDANCE, records);
+    return records[activeIdx];
+  }
+
   if (path.startsWith("/attendance")) {
     const records = getStore(STORAGE_KEYS.ATTENDANCE, []);
     if (method === "GET") {
