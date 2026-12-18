@@ -487,7 +487,24 @@ async function request(path, options = {}) {
     }
   }
 
-  // --- MENU SCHEDULE ---
+  // --- MENU SCHEDULE & SESSION ---
+  if (path.startsWith("/menu/session")) {
+    const schedule = getStore("pos_local_menu_schedule", {
+      openTime: "00:00",
+      closeTime: "23:59",
+      openDays: ["MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY", "SUNDAY"],
+      open: true,
+    });
+    return {
+      sessionId: "local-menu-session-1",
+      valid: true,
+      menuOpen: schedule.open !== false,
+      openTime: schedule.openTime || "00:00",
+      closeTime: schedule.closeTime || "23:59",
+      openDays: schedule.openDays || ["MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY", "SUNDAY"],
+    };
+  }
+
   if (path.startsWith("/menu/schedule")) {
     if (method === "PUT") {
       setStore("pos_local_menu_schedule", body);
@@ -555,6 +572,7 @@ export const posApi = {
 
   getMenuSchedule: () => request("/menu/schedule"),
   updateMenuSchedule: (payload) => request("/menu/schedule", { method: "PUT", body: JSON.stringify(payload) }),
+  openMenuSession: () => request("/menu/session"),
 
   getStaffUsers: () => request("/staff-users"),
   createStaffUser: (payload) => request("/staff-users", { method: "POST", body: JSON.stringify(payload) }),
