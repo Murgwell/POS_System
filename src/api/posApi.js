@@ -50,13 +50,13 @@ function seedLocalData() {
   ]);
 
   getStore(STORAGE_KEYS.PRODUCTS, [
-    { id: 1, name: "Caramel Macchiato", price: 150, categoryId: 1, category: { id: 1, name: "Coffee", categoryType: "DRINK" }, description: "Sweet espresso with creamy milk and caramel drizzle", inStock: true, image: "" },
-    { id: 2, name: "Spanish Latte", price: 140, categoryId: 1, category: { id: 1, name: "Coffee", categoryType: "DRINK" }, description: "Rich espresso with condensed milk", inStock: true, image: "" },
-    { id: 3, name: "Matcha Latte", price: 160, categoryId: 2, category: { id: 2, name: "Non-Coffee", categoryType: "DRINK" }, description: "Ceremonial grade Japanese green tea with milk", inStock: true, image: "" },
-    { id: 4, name: "Dark Chocolate", price: 150, categoryId: 2, category: { id: 2, name: "Non-Coffee", categoryType: "DRINK" }, description: "Rich cocoa with steamed milk", inStock: true, image: "" },
-    { id: 5, name: "Butter Croissant", price: 95, categoryId: 3, category: { id: 3, name: "Pastries", categoryType: "PASTRY" }, description: "Flaky, buttery French pastry baked fresh daily", inStock: true, image: "" },
-    { id: 6, name: "Blueberry Cheesecake", price: 180, categoryId: 3, category: { id: 3, name: "Pastries", categoryType: "PASTRY" }, description: "Creamy cheesecake with sweet blueberry compote", inStock: true, image: "" },
-    { id: 7, name: "Club Sandwich", price: 210, categoryId: 4, category: { id: 4, name: "Snacks", categoryType: "FOOD" }, description: "Triple-decker sandwich with chicken, bacon, and egg", inStock: true, image: "" },
+    { id: 1, name: "Caramel Macchiato", price: 150, categoryId: 1, category: { id: 1, name: "Coffee", categoryType: "DRINK" }, description: "Sweet espresso with creamy milk and caramel drizzle", inStock: true, active: true, stock: 999, image: "" },
+    { id: 2, name: "Spanish Latte", price: 140, categoryId: 1, category: { id: 1, name: "Coffee", categoryType: "DRINK" }, description: "Rich espresso with condensed milk", inStock: true, active: true, stock: 999, image: "" },
+    { id: 3, name: "Matcha Latte", price: 160, categoryId: 2, category: { id: 2, name: "Non-Coffee", categoryType: "DRINK" }, description: "Ceremonial grade Japanese green tea with milk", inStock: true, active: true, stock: 999, image: "" },
+    { id: 4, name: "Dark Chocolate", price: 150, categoryId: 2, category: { id: 2, name: "Non-Coffee", categoryType: "DRINK" }, description: "Rich cocoa with steamed milk", inStock: true, active: true, stock: 999, image: "" },
+    { id: 5, name: "Butter Croissant", price: 95, categoryId: 3, category: { id: 3, name: "Pastries", categoryType: "PASTRY" }, description: "Flaky, buttery French pastry baked fresh daily", inStock: true, active: true, stock: 20, image: "" },
+    { id: 6, name: "Blueberry Cheesecake", price: 180, categoryId: 3, category: { id: 3, name: "Pastries", categoryType: "PASTRY" }, description: "Creamy cheesecake with sweet blueberry compote", inStock: true, active: true, stock: 15, image: "" },
+    { id: 7, name: "Club Sandwich", price: 210, categoryId: 4, category: { id: 4, name: "Snacks", categoryType: "FOOD" }, description: "Triple-decker sandwich with chicken, bacon, and egg", inStock: true, active: true, stock: 999, image: "" },
   ]);
 
   getStore(STORAGE_KEYS.STAFF, [
@@ -196,10 +196,17 @@ async function request(path, options = {}) {
     const categories = getStore(STORAGE_KEYS.CATEGORIES, []);
     const catMap = new Map(categories.map((c) => [Number(c.id), c]));
 
-    const enrichedProducts = products.map((p) => ({
-      ...p,
-      category: p.category || catMap.get(Number(p.categoryId)) || { id: p.categoryId || 1, name: "General", categoryType: "DRINK" },
-    }));
+    const enrichedProducts = products.map((p) => {
+      const category = p.category || catMap.get(Number(p.categoryId)) || { id: p.categoryId || 1, name: "General", categoryType: "DRINK" };
+      const stock = p.stock ?? (p.inStock === false ? 0 : 999);
+      return {
+        ...p,
+        stock,
+        active: p.active !== false,
+        inStock: stock > 0,
+        category,
+      };
+    });
 
     if (method === "GET") {
       const urlObj = new URL("http://localhost" + path);
@@ -346,8 +353,30 @@ async function request(path, options = {}) {
 
     if (method === "POST" && (path === "/orders" || path === "/orders/counter-sale")) {
       // Create new order
-      const items = body?.items || body?.orderItems || [];
-      const totalAmount = items.reduce((sum, item) => sum + (Number(item.price || 0) * Number(item.quantity || 1)), 0);
+      const rawItems = body?.items || body?.orderItems || [];
+      const products = getStore(STORAGE_KEYS.PRODUCTS, []);
+      const categories = getStore(STORAGE_KEYS.CATEGORIES, []);
+      const catMap = new Map(categories.map((c) => [Number(c.id), c]));
+
+      const items = rawItems.map((item, index) => {
+        const product = products.find((p) => Number(p.id) === Number(item.productId));
+        const category = product?.category || catMap.get(Number(product?.categoryId)) || { id: product?.categoryId || 1, name: "General", categoryType: "DRINK" };
+        const quantity = Number(item.quantity || 1);
+        const unitPrice = Number(item.price ?? product?.price ?? 0);
+        return {
+          id: item.id ?? `${Date.now()}-${index}`,
+          productId: Number(item.productId),
+          productName: item.productName || item.name || product?.name || "Item",
+          quantity,
+          unitPrice,
+          subtotal: unitPrice * quantity,
+          size: item.size || null,
+          options: item.options || null,
+          category,
+        };
+      });
+
+      const totalAmount = items.reduce((sum, item) => sum + (Number(item.subtotal || 0)), 0);
       const newOrder = {
         id: Date.now(),
         orderNumber: Math.floor(1000 + Math.random() * 9000),
