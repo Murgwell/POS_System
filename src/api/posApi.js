@@ -472,10 +472,10 @@ async function request(path, options = {}) {
   if (path === "/attendance/clock-in" && method === "POST") {
     const staffList = getStore(STORAGE_KEYS.STAFF, []);
     const staffName = (body?.staffName || "").trim();
-    const pin = body?.pin;
+    const pin = String(body?.pin || "");
 
     const found = staffList.find(
-      (s) => s.name.toLowerCase() === staffName.toLowerCase() && s.pin === pin
+      (s) => s.name.toLowerCase() === staffName.toLowerCase() && String(s.pin) === pin
     );
     if (!found) {
       const err = new Error("Invalid staff name or PIN.");
@@ -484,11 +484,12 @@ async function request(path, options = {}) {
     }
 
     const records = getStore(STORAGE_KEYS.ATTENDANCE, []);
-    const todayIso = new Date().toISOString().slice(0, 10);
-    const nowIso = new Date().toISOString();
+    const now = new Date();
+    const todayIso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+    const nowTime = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
 
     const activeIdx = records.findIndex(
-      (r) => r.staffName.toLowerCase() === staffName.toLowerCase() && (r.attendanceDate === todayIso || (r.timestamp && r.timestamp.slice(0, 10) === todayIso)) && !r.timeOut
+      (r) => String(r.staffName || "").toLowerCase() === staffName.toLowerCase() && (r.attendanceDate === todayIso || (r.timestamp && r.timestamp.slice(0, 10) === todayIso)) && !r.timeOut
     );
 
     if (activeIdx !== -1) {
@@ -499,9 +500,9 @@ async function request(path, options = {}) {
       id: Date.now(),
       staffName: found.name,
       attendanceDate: todayIso,
-      timeIn: nowIso,
+      timeIn: nowTime,
       timeOut: null,
-      timestamp: nowIso,
+      timestamp: now.toISOString(),
     };
     records.unshift(newRec);
     setStore(STORAGE_KEYS.ATTENDANCE, records);
@@ -511,10 +512,10 @@ async function request(path, options = {}) {
   if (path === "/attendance/clock-out" && method === "POST") {
     const staffList = getStore(STORAGE_KEYS.STAFF, []);
     const staffName = (body?.staffName || "").trim();
-    const pin = body?.pin;
+    const pin = String(body?.pin || "");
 
     const found = staffList.find(
-      (s) => s.name.toLowerCase() === staffName.toLowerCase() && s.pin === pin
+      (s) => s.name.toLowerCase() === staffName.toLowerCase() && String(s.pin) === pin
     );
     if (!found) {
       const err = new Error("Invalid staff name or PIN.");
@@ -523,11 +524,12 @@ async function request(path, options = {}) {
     }
 
     const records = getStore(STORAGE_KEYS.ATTENDANCE, []);
-    const todayIso = new Date().toISOString().slice(0, 10);
-    const nowIso = new Date().toISOString();
+    const now = new Date();
+    const todayIso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+    const nowTime = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
 
     const activeIdx = records.findIndex(
-      (r) => r.staffName.toLowerCase() === staffName.toLowerCase() && (r.attendanceDate === todayIso || (r.timestamp && r.timestamp.slice(0, 10) === todayIso)) && !r.timeOut
+      (r) => String(r.staffName || "").toLowerCase() === staffName.toLowerCase() && (r.attendanceDate === todayIso || (r.timestamp && r.timestamp.slice(0, 10) === todayIso)) && !r.timeOut
     );
 
     if (activeIdx === -1) {
@@ -536,7 +538,7 @@ async function request(path, options = {}) {
       throw err;
     }
 
-    records[activeIdx].timeOut = nowIso;
+    records[activeIdx].timeOut = nowTime;
     setStore(STORAGE_KEYS.ATTENDANCE, records);
     return records[activeIdx];
   }
@@ -546,10 +548,13 @@ async function request(path, options = {}) {
     if (method === "GET") {
       const urlObj = new URL("http://localhost" + path);
       const date = urlObj.searchParams.get("date");
-      if (date) {
-        return records.filter((r) => r.timestamp && r.timestamp.slice(0, 10) === date);
-      }
-      return records;
+      const now = new Date();
+      const todayIso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+      const targetDate = date || todayIso;
+      return records.filter((r) => {
+        const d = r.attendanceDate || (r.timestamp && r.timestamp.slice(0, 10));
+        return d === targetDate;
+      });
     }
     if (method === "POST") {
       const newRec = { id: Date.now(), ...body, timestamp: new Date().toISOString() };
